@@ -32,19 +32,19 @@ type NhlPlayer = {
 }
 
 type NhlPlayerInfoResponse = {
-    featuredStats: {
-        regularSeason: {
-            subSeason: NhlStats,
-            career: NhlStats
+    featuredStats?: {
+        regularSeason?: {
+            subSeason?: NhlStats,
+            career?: NhlStats
         }
     },
-    last5Games: NhlStats[]
+    last5Games?: NhlStats[]
 }
 
 type NhlStats = {
-    assists: number;
-    goals: number;
-    points: number;
+    assists?: number;
+    goals?: number;
+    points?: number;
 }
 
 async function fillAllTeams() {
@@ -100,50 +100,60 @@ async function fillPlayerStats() {
     const players = await prisma.player.findMany()
 
     await Promise.all(players.map(async player => {
-        const url = `https://api-web.nhle.com/v1/player/${player.id}/landing`
-        const res = await fetch(url)
-        const data = (await res.json()) as NhlPlayerInfoResponse
+        try {
+            const url = `https://api-web.nhle.com/v1/player/${player.id}/landing`
+            const res = await fetch(url)
+            const data = (await res.json()) as NhlPlayerInfoResponse
 
-        const regSeason = data.featuredStats?.regularSeason
-        const careerStats = regSeason?.career
-        const seasonStats = regSeason?.subSeason
+            const regSeason = data.featuredStats?.regularSeason;
+            const careerStats = regSeason?.career;
+            const seasonStats = regSeason?.subSeason;
+            
+            const last5Games = data.last5Games || [];
+            const last5GamesStats = last5Games.reduce((acc, curr) => ({
+                points: (curr.points ?? 0) + (acc.points ?? 0),
+                assists: (curr.assists ?? 0) + (acc.assists ?? 0),
+                goals: (curr.goals ?? 0) + (acc.goals ?? 0)
+            }), { points: 0, assists: 0, goals: 0 });
 
-        const last5Games = data.last5Games || []
-        const last5GamesStats = last5Games.reduce((acc, curr) => ({
-            points: (curr.points ?? 0) + acc.points,
-            assists: (curr.assists ?? 0) + acc.assists,
-            goals: (curr.goals ?? 0) + acc.goals
-        }), {
-            points: 0,
-            assists: 0,
-            goals: 0
-        })
-
-        await prisma.playerStats.create({
-            data: {
-                careerAssists: careerStats?.assists ?? 0,
-                careerGoals: careerStats?.goals ?? 0,
-                careerPoints: careerStats?.points ?? 0,
-                seasonAssists: seasonStats?.assists ?? 0,
-                seasonGoals: seasonStats?.goals ?? 0,
-                seasonPoints: seasonStats?.points ?? 0,
-                last5GamesAssists: last5GamesStats.assists,
-                last5GamesGoals: last5GamesStats.goals,
-                last5GamesPoints: last5GamesStats.points,
-                playerId: player.id
-            }
-        })
+            await prisma.playerStats.create({
+                data: {
+                    careerAssists: careerStats?.assists ?? 0,
+                    careerGoals: careerStats?.goals ?? 0,
+                    careerPoints: careerStats?.points ?? 0,
+                    seasonAssists: seasonStats?.assists ?? 0,
+                    seasonGoals: seasonStats?.goals ?? 0,
+                    seasonPoints: seasonStats?.points ?? 0,
+                    last5GamesAssists: last5GamesStats.assists ?? 0,
+                    last5GamesGoals: last5GamesStats.goals ?? 0,
+                    last5GamesPoints: last5GamesStats.points ?? 0,
+                    playerId: player.id
+                }
+            })
+        } catch (error) {
+            console.error(`Erreur pour le joueur ${player.id}:`, error);
+        }
     }))
 }
 
 async function main() {
-    await prisma.team.deleteMany()
-    await prisma.player.deleteMany()
+    console.log("Nettoyage de la base...");
     await prisma.playerStats.deleteMany()
+    await prisma.player.deleteMany()
+    await prisma.team.deleteMany()
 
+    console.log("Remplissage des équipes...");
     await fillAllTeams()
+    
+    console.log("Remplissage des joueurs...");
     await fillAllPlayers()
+    
+    console.log("Remplissage des statistiques...");
     await fillPlayerStats()
+
+    await prisma.$disconnect()
 }
 
-main().then(() => {});
+main().then(() => {
+    console.log("Seed terminé !");
+});
