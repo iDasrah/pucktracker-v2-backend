@@ -1,0 +1,45 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+    provider = "prisma-client"
+    output   = "../generated/prisma"
+}
+
+datasource db {
+    provider = "sqlite"
+}
+
+model Team {
+    id       Int      @id
+    fullName String
+    tricode  String
+    logo     String
+    forwards Player[]
+}
+
+model Player {
+    id       Int          @id
+    fullName String
+    photo    String
+    teamId   Int
+    team     Team         @relation(fields: [teamId], references: [id])
+    stats    PlayerStats?
+}
+
+model PlayerStats {
+    id                Int    @id @default(autoincrement())
+    last5GamesPoints  Int
+    last5GamesAssists Int
+    last5GamesGoals   Int
+    seasonPoints      Int
+    seasonAssists     Int
+    seasonGoals       Int
+    careerPoints      Int
+    careerAssists     Int
+    careerGoals       Int
+    playerId          Int    @unique
+    player            Player @relation(fields: [playerId], references: [id])
+}
