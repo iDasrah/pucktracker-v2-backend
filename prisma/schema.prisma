@@ -13,20 +13,20 @@ datasource db {
 }
 
 model Team {
-    id       Int      @id
+    code     String   @id
     fullName String
-    tricode  String
     logo     String
-    forwards Player[]
+    players  Player[]
 }
 
 model Player {
     id       Int          @id
     fullName String
     photo    String
-    teamId   Int
-    team     Team         @relation(fields: [teamId], references: [id])
+    teamCode String
+    team     Team         @relation(fields: [teamCode], references: [code], onDelete: Cascade)
     stats    PlayerStats?
+    position Position
 }
 
 model PlayerStats {
@@ -41,5 +41,11 @@ model PlayerStats {
     careerAssists     Int
     careerGoals       Int
     playerId          Int    @unique
-    player            Player @relation(fields: [playerId], references: [id])
+    player            Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+}
+
+enum Position {
+    FORWARD    @map("forward")
+    DEFENSEMAN @map("defenseman")
+    GOALIE     @map("goalie")
 }
