@@ -24,6 +24,10 @@ app.get('/teams/:code', async (c) => {
         }
     });
 
+    if (!team) {
+        return c.status(404);
+    }
+
     return c.json(team);
 })
 
@@ -46,6 +50,22 @@ app.get('/teams/:code/players', async (c) => {
     });
 
     return c.json(players);
+})
+
+app.get('/players/:id', async (c) => {
+    const { id: playerId } = c.req.param();
+
+    const player = await prisma.player.findUnique({
+       where: {
+           id: Number(playerId)
+       }
+    });
+
+    if (!player) {
+        return c.status(404);
+    }
+
+    return c.json(player);
 })
 
 export default app

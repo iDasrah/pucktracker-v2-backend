@@ -20,6 +20,8 @@ request:
       value: http://localhost:3000
     - name: teamCode
       value: TOR
+    - name: playerId
+      value: "8475166"
 bundled: false
 extensions:
   bruno:
