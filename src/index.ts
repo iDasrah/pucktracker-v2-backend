@@ -1,10 +1,14 @@
 import { Hono } from 'hono'
+import { cors } from 'hono/cors'
 import { prisma } from "./db";
 import { Prisma, Position } from "../generated/prisma/client";
-import {NhlGamesResponse, NhlTeam} from "./types";
+import {NhlGame, NhlGamesResponse, NhlTeam} from "./types";
+import {toGames} from "./utils";
 
 
 const app = new Hono();
+
+app.use('/*', cors());
 
 app.get('/', (c) => {
     return c.text('PucktrackerV2 is running on Bun.');
@@ -76,21 +80,25 @@ app.get('/today', async (c) => {
     const res = await fetch(url);
     const data = (await res.json()) as NhlGamesResponse;
 
-    const toTeam = (team: NhlTeam) => ({
-        teamCode: team.abbrev,
-        fullName: `${team.placeName.default} ${team.commonName.default}`,
-        logo: team.logo
-    });
+
 
     const currentGameWeek = data.gameWeek[0];
-    const games = currentGameWeek.games.map(game => ({
-        id: game.id,
-        startTimeUTC: game.startTimeUTC,
-        awayTeam: toTeam(game.awayTeam),
-        homeTeam: toTeam(game.homeTeam)
-    }));
+    const games = currentGameWeek.games.map(toGames);
 
     return c.json(games);
-})
+});
+
+app.get('/games/:id', async (c) => {
+    const { id: gameId } = c.req.param();
+
+    const url = `https://api-web.nhle.com/v1/gamecenter/${gameId}/landing`;
+    const res = await fetch(url);
+    const data = (await res.json()) as NhlGame;
+
+    const game = toGames(data);
+
+    return c.json(game);
+});
+
 
 export default app
