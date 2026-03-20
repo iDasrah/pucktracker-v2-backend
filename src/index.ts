@@ -100,5 +100,21 @@ app.get('/games/:id', async (c) => {
     return c.json(game);
 });
 
+app.get('/players/:id/stats', async (c) => {
+    const { id: playerId } = c.req.param();
+
+    const stats = await prisma.playerStats.findUnique({
+        where: {
+            playerId: Number(playerId)
+        }
+    });
+
+    if (!stats) {
+        return c.status(404);
+    }
+
+    return c.json(stats);
+});
+
 
 export default app

@@ -5,7 +5,14 @@ info:
 
 http:
   method: GET
-  url: "{{base_url}}/teams/{{teamCode}}/players"
+  url: "{{base_url}}/teams/{{teamCode}}/players?position=forward&position=defenseman"
+  params:
+    - name: position
+      value: forward
+      type: query
+    - name: position
+      value: defenseman
+      type: query
   auth: inherit
 
 settings:
