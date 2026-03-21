@@ -47,10 +47,27 @@ type NhlStats = {
     points?: number;
 }
 
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function fetchWithRetry(url: string, retries = 3, delay = 1000): Promise<any> {
+    for (let i = 0; i < retries; i++) {
+        try {
+            const res = await fetch(url);
+            if (!res.ok) {
+                throw new Error(`HTTP error! status: ${res.status}`);
+            }
+            return await res.json();
+        } catch (error) {
+            if (i === retries - 1) throw error;
+            console.log(`Retry ${i + 1}/${retries} for ${url}...`);
+            await sleep(delay * (i + 1));
+        }
+    }
+}
+
 async function fillAllTeams() {
     const url = 'https://api-web.nhle.com/v1/standings/now'
-    const res = await fetch(url)
-    const data = (await res.json()) as NhlTeamsResponse
+    const data = (await fetchWithRetry(url)) as NhlTeamsResponse
 
     const teams = data.standings.map(team => ({
         code: team.teamAbbrev.default,
@@ -66,44 +83,54 @@ async function fillAllTeams() {
 async function fillAllPlayers() {
     const teams = await prisma.team.findMany();
 
-    await Promise.all(teams.map(async team => {
-        const url = `https://api-web.nhle.com/v1/roster/${team.code}/current`
-        const res = await fetch(url)
-        const data = (await res.json()) as NhlPlayersResponse
+    for (const team of teams) {
+        console.log(`  - Récupération des joueurs pour ${team.code}...`);
+        try {
+            const url = `https://api-web.nhle.com/v1/roster/${team.code}/current`
+            const data = (await fetchWithRetry(url)) as NhlPlayersResponse
 
-        const toPlayer = (player: NhlPlayer) => ({
-            id: player.id,
-            fullName: `${player.firstName.default} ${player.lastName.default}`,
-            photo: player.headshot,
-            teamCode: team.code
-        })
+            const toPlayer = (player: NhlPlayer) => ({
+                id: player.id,
+                fullName: `${player.firstName.default} ${player.lastName.default}`,
+                photo: player.headshot,
+                teamCode: team.code
+            })
 
-        const forwards = data.forwards.map(toPlayer)
-        const defensemen = data.defensemen.map(toPlayer)
-        const goalies = data.goalies.map(toPlayer)
+            const forwards = data.forwards.map(toPlayer)
+            const defensemen = data.defensemen.map(toPlayer)
+            const goalies = data.goalies.map(toPlayer)
 
-        await Promise.all([
-            prisma.player.createMany({
-                data: forwards.map(forward => ({...forward, position: "FORWARD"}))
-            }),
-            prisma.player.createMany({
-                data: defensemen.map(defenseman => ({...defenseman, position: "DEFENSEMAN"}))
-            }),
-            prisma.player.createMany({
-                data: goalies.map(goalie => ({...goalie, position: "GOALIE"}))
-            }),
-        ])
-    }))
+            await Promise.all([
+                prisma.player.createMany({
+                    data: forwards.map(forward => ({...forward, position: "FORWARD"}))
+                }),
+                prisma.player.createMany({
+                    data: defensemen.map(defenseman => ({...defenseman, position: "DEFENSEMAN"}))
+                }),
+                prisma.player.createMany({
+                    data: goalies.map(goalie => ({...goalie, position: "GOALIE"}))
+                }),
+            ])
+            await sleep(100);
+        } catch (error) {
+            console.error(`Erreur pour l'équipe ${team.code}:`, error);
+        }
+    }
 }
 
 async function fillPlayerStats() {
     const players = await prisma.player.findMany()
+    console.log(`Remplissage des statistiques pour ${players.length} joueurs...`);
 
-    await Promise.all(players.map(async player => {
+    let count = 0;
+    for (const player of players) {
+        count++;
+        if (count % 50 === 0) {
+            console.log(`  - Progression: ${count}/${players.length}...`);
+        }
         try {
             const url = `https://api-web.nhle.com/v1/player/${player.id}/landing`
-            const res = await fetch(url)
-            const data = (await res.json()) as NhlPlayerInfoResponse
+            const data = (await fetchWithRetry(url)) as NhlPlayerInfoResponse
 
             const regSeason = data.featuredStats?.regularSeason;
             const careerStats = regSeason?.career;
@@ -130,10 +157,11 @@ async function fillPlayerStats() {
                     playerId: player.id
                 }
             })
+            await sleep(50);
         } catch (error) {
             console.error(`Erreur pour le joueur ${player.id}:`, error);
         }
-    }))
+    }
 }
 
 async function main() {
