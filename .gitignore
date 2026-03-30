@@ -34,3 +34,4 @@ lerna-debug.log*
 
 .idea
 /generated/prisma
+*.db
